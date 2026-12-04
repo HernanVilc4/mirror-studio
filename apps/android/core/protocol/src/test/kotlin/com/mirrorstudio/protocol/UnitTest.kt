@@ -14,10 +14,11 @@ class UnitTest {
     }
 
     @Test fun `el codigo se normaliza y valida como en el escritorio`() {
-        assertEquals("K7M2QX9P", normalizeCode("k7m2-qx9p"))
-        assertTrue(isValidCode("K7M2-QX9P"))
-        assertFalse(isValidCode("K7M2-QX9O")) // la O no existe en el alfabeto
-        assertEquals("K7M2-QX9P", formatCode("K7M2QX9P"))
+        assertEquals("0427", normalizeCode(" 04-27 "))
+        assertTrue(isValidCode("0427"))
+        assertFalse(isValidCode("04A7"))
+        assertFalse(isValidCode("04271"))
+        assertEquals("0427", formatCode("0427"))
     }
 
     @Test fun `HKDF coincide con el vector 1 del RFC 5869`() {

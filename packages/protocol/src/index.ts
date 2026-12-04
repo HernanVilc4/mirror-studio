@@ -436,11 +436,11 @@ export const parseServer = (raw: unknown) => parseWith(ServerMessage, raw)
 export const parseControlInput = (raw: unknown) => parseWith(ControlInput, raw)
 
 // ---------------------------------------------------------------------------
-// Session code: 8 chars from a 32-symbol alphabet (40 bits), shown as XXXX-XXXX.
-// No 0/O/1/I so it survives being read aloud in a classroom. Exactly 32 symbols, so `byte & 31` is uniform.
+// Session code: 4 digits, easy to read aloud in a classroom. Online guessing is held back by the host's lockout
+// (meeting-net.ts); see node.ts for what an active man-in-the-middle can still do.
 // ---------------------------------------------------------------------------
-export const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
-export const CODE_LENGTH = 8
+export const CODE_ALPHABET = '0123456789'
+export const CODE_LENGTH = 4
 export function normalizeCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
@@ -448,7 +448,7 @@ export function isValidCode(input: string): boolean {
   const c = normalizeCode(input)
   return c.length === CODE_LENGTH && [...c].every((ch) => CODE_ALPHABET.includes(ch))
 }
-export const formatCode = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`
+export const formatCode = (c: string) => c
 
 // ---------------------------------------------------------------------------
 // Coordinates: pointer on screen -> normalized coordinates over the shown picture.

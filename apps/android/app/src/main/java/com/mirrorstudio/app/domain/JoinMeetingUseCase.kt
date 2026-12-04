@@ -21,7 +21,7 @@ class JoinMeetingUseCase(
         if (!isHost(h)) return Result.Invalid(Field.HOST, "Escribe la IP de la PC del docente, por ejemplo 192.168.1.20")
         val p = port.trim().toIntOrNull()
         if (p == null || p !in 1..65535) return Result.Invalid(Field.PORT, "Puerto no válido")
-        if (!isValidCode(code)) return Result.Invalid(Field.CODE, "El código tiene 8 caracteres, como K7Q4-M2XP")
+        if (!isValidCode(code)) return Result.Invalid(Field.CODE, "El código tiene 4 dígitos, como 0427")
         val n = name.trim()
         if (n.isEmpty()) return Result.Invalid(Field.NAME, "Escribe tu nombre")
         if (n.length > 64) return Result.Invalid(Field.NAME, "Nombre demasiado largo")

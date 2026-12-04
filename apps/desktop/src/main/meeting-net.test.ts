@@ -57,9 +57,9 @@ describe('joining over the network', () => {
     expect(h.meeting.size).toBe(1)
   })
 
-  it('accepts the code however it is typed (lowercase, dash, spaces)', async () => {
+  it('accepts the code however it is typed (dash, spaces)', async () => {
     const h = await host()
-    const typed = ` ${h.code.slice(0, 4).toLowerCase()}-${h.code.slice(4).toLowerCase()} `
+    const typed = ` ${h.code.slice(0, 2)}-${h.code.slice(2)} `
     await join(h.port, typed, 'Bob')
   })
 
@@ -71,7 +71,7 @@ describe('joining over the network', () => {
 
   it('a client refuses a host that does not know the code (impostor)', async () => {
     const fake = await host() // the "impostor" runs its own meeting with its own code
-    await expect(join(fake.port, generateCode(), 'Bob')).rejects.toThrow()
+    await expect(join(fake.port, fake.code === '0000' ? '0001' : '0000', 'Bob')).rejects.toThrow()
   })
 
   it('reports the meeting name and head count without a code', async () => {

@@ -87,7 +87,7 @@ Si la reunión no aparece, escribe la IP del anfitrión en **Unirse con IP y có
 
 [captura 07-unirse-ip]
 
-En los dos casos se abre una pantalla con **Tu nombre** y **Código de la reunión** (1): escribe el código de 8 caracteres que te dio el anfitrión y pulsa **Entrar** (2).
+En los dos casos se abre una pantalla con **Tu nombre** y **Código de la reunión** (1): escribe el código de 4 dígitos que te dio el anfitrión y pulsa **Entrar** (2).
 
 [captura 08-unirse-codigo]
 

@@ -1,7 +1,7 @@
-import { app, BrowserWindow, Menu, globalShortcut, ipcMain, nativeTheme, screen, session, desktopCapturer, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, nativeTheme, screen, session, desktopCapturer, shell } from 'electron'
 import { join } from 'node:path'
 import { hostname } from 'node:os'
-import { ClientMessage, DEFAULT_PORT, isValidCode, normalizeCode } from '@mirror-studio/protocol'
+import { ClientMessage, DEFAULT_PORT, FileId, MsgTo, isValidCode, normalizeCode } from '@mirror-studio/protocol'
 import { AppSession, type UiEvent } from './app-session'
 import { createDriver } from './input'
 import { Overlay } from './overlay'
@@ -168,7 +168,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('join', async (_e, ip: unknown, port: unknown, code: unknown, myName: unknown) => {
     if (typeof ip !== 'string' || !/^[\w.:-]{1,253}$/.test(ip) || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Dirección inválida')
-    if (typeof code !== 'string' || !isValidCode(code)) throw new Error('El código debe tener 8 caracteres (letras y números, sin 0, 1, I ni O)')
+    if (typeof code !== 'string' || !isValidCode(code)) throw new Error('El código debe tener 4 dígitos')
     await meeting.join(ip, port, normalizeCode(code), typeof myName === 'string' && myName ? myName.slice(0, 64) : hostname())
   })
   // Everything coming from the window is validated again here: the renderer is not trusted.
@@ -187,6 +187,18 @@ app.whenReady().then(() => {
     if (typeof to === 'string') meeting.mediaMode(to, typeof reason === 'string' ? reason.slice(0, 80) : undefined)
   })
   ipcMain.handle('leave', () => meeting.leave())
+  // Chat files. The path comes from the system dialog here, never from the window.
+  meeting.downloadDir = join(app.getPath('downloads'), 'MirrorStudio')
+  ipcMain.handle('share-file', async (_e, to: unknown) => {
+    const t = MsgTo.safeParse(to)
+    if (!t.success || !meeting.active) return false
+    const r = await dialog.showOpenDialog(w, { title: 'Enviar un archivo al chat', properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return false
+    await meeting.shareFile(r.filePaths[0], t.data)
+    return true
+  })
+  ipcMain.handle('save-file', (_e, id: unknown) => { const p = FileId.safeParse(id); if (p.success) return meeting.saveFile(p.data) })
+  ipcMain.handle('show-file', (_e, id: unknown) => { const p = typeof id === 'number' ? meeting.savedPath(id) : undefined; if (p) shell.showItemInFolder(p) })
   ipcMain.handle('sources', async () =>
     (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false }))
       .map((s) => ({ id: s.id, name: s.name, type: s.id.startsWith('screen:') ? 'screen' : 'window', thumb: s.thumbnail.toDataURL() })))

@@ -1,4 +1,4 @@
-import type { AssignableRole, ControlHealth, ControlInput, ServerMessage, SessionState } from '@mirror-studio/protocol'
+import { isSafeLink, type AssignableRole, type ControlHealth, type ControlInput, type Msg, type MsgTo, type ServerMessage, type SessionState } from '@mirror-studio/protocol'
 import { useUi, notify } from './store'
 import { Guest, Hub, captureScreen, type RelayReason, type View } from './media'
 
@@ -38,6 +38,7 @@ export function init() {
     else if (e.t === 'media-in') { if (hub) hub.onMedia(e.from, e.stream, e.data); else guest?.onMedia(e.stream, e.data) }
     else if (e.t === 'media-mode') hub?.onMediaMode(e.from)
     else if (e.t === 'net-changed') void refreshNet().catch(() => {})
+    else if (e.t === 'file') setFile(e.fileId, e.ok ? 'saved' : null)
   })
   ready = boot()
   void window.studio.theme().then((theme) => set({ theme }))
@@ -101,7 +102,7 @@ export function leave() { void window.studio.leave() }
 function leaveLocal(reason: string) {
   hub?.close(); hub = null; guest?.close(); guest = null
   releaseScreen(); clearInterval(statsTimer)
-  set({ phase: 'home', intent: null, state: null, me: '', hostInfo: null, asks: [], presentation: null, controlView: null, sharing: false, localPreview: null, rtt: undefined, relayCount: 0 })
+  set({ phase: 'home', intent: null, state: null, me: '', hostInfo: null, asks: [], msgs: [], unread: 0, files: {}, presentation: null, controlView: null, sharing: false, localPreview: null, rtt: undefined, relayCount: 0 })
   notify(reason)
   void scan()
 }
@@ -111,7 +112,7 @@ function leaveLocal(reason: string) {
 function onMessage(m: ServerMessage) {
   switch (m.t) {
     case 'welcome': {
-      set({ me: m.you, state: m.state, phase: 'room' })
+      set({ me: m.you, state: m.state, phase: 'room', msgs: [], unread: 0, files: {} })
       startMedia(m.you, m.state)
       break
     }
@@ -137,11 +138,16 @@ function onMessage(m: ServerMessage) {
     }
     case 'notice':
       notify(m.text)
+      // A refused download only gets this notice: let the button be pressed again.
+      for (const [id, s] of Object.entries(ui().files)) if (s === 'saving') setFile(Number(id), null)
       if (awaitingPresent) { awaitingPresent = false; releaseScreen() } // our request to present was refused
       break
     case 'rtc': void guest?.onSignal(m.kind, m.data); break
     case 'media-mode': guest?.enableRelay('peer', false); break
     case 'closed': break // the main process follows with a 'closed' UI event
+    case 'msg': addMsgs([m]); break
+    case 'msg-history': addMsgs(m.items, false); break
+    case 'msg-delete': set({ msgs: ui().msgs.filter((x) => x.id !== m.id) }); break
   }
 }
 
@@ -193,6 +199,36 @@ function startMedia(me: string, state: SessionState) {
     statsTimer = window.setInterval(async () => set({ rtt: (await guest?.stats())?.rtt }), 2000)
   }
 }
+
+// ---- chat and files ------------------------------------------------------------------------------
+
+/** New messages are appended; one the host sends again (marked, shown to all) replaces its old copy. */
+function addMsgs(items: Msg[], count = true) {
+  const msgs = [...ui().msgs]
+  let fresh = 0
+  for (const m of items) {
+    const i = msgs.findIndex((x) => x.id === m.id)
+    if (i >= 0) msgs[i] = m
+    else { msgs.push(m); if (m.from !== ui().me) fresh++ }
+  }
+  set({ msgs: msgs.slice(-200), unread: count && ui().panel !== 'chat' ? ui().unread + fresh : ui().unread })
+}
+export function openPanel(panel: 'people' | 'chat' | null) { set(panel === 'chat' ? { panel, unread: 0 } : { panel }) }
+/** A message that is only a web address travels as a link, so phones show it as one. */
+export function sendChat(text: string, to: MsgTo) {
+  const t = text.trim(); if (!t) return
+  send({ t: 'msg-send', to, body: /^\S+$/.test(t) && isSafeLink(t) ? { kind: 'link', url: t } : { kind: 'text', text: t } })
+}
+export async function shareFile(to: MsgTo) {
+  try { if (await window.studio.shareFile(to)) notify('Enviando el archivo…') } catch (e) { notify(cleanError(e)) }
+}
+function setFile(id: number, s: 'saving' | 'saved' | null) {
+  const files = { ...ui().files }
+  if (s) files[id] = s; else delete files[id]
+  set({ files })
+}
+export function saveFile(id: number) { setFile(id, 'saving'); void window.studio.saveFile(id) }
+export function showFile(id: number) { void window.studio.showFile(id) }
 
 // ---- actions from the room -----------------------------------------------------------------------
 

@@ -68,9 +68,9 @@ fun JoinScreen(viewModel: JoinViewModel, onBack: () -> Unit) {
             MsField(
                 "Código de la reunión", s.code, viewModel::onCode,
                 error = s.fieldError?.takeIf { it.first == Field.CODE }?.second,
-                hint = "8 caracteres, sin 0, 1, I ni O. Se escribe sin el guion.",
-                placeholder = "K7M2-QX9P", keyboard = KeyboardType.Ascii, caps = KeyboardCapitalization.Characters,
-                mono = true, enabled = !s.busy, visualTransformation = com.mirrorstudio.app.presentation.ui.CodeVisualTransformation
+                hint = "4 dígitos.",
+                placeholder = "0427", keyboard = KeyboardType.Number,
+                mono = true, enabled = !s.busy
             )
             MsField(
                 "Tu nombre", s.name, viewModel::onName,

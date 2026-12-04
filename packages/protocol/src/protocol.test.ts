@@ -128,18 +128,17 @@ describe('roles', () => {
 })
 
 describe('session code', () => {
-  it('has 32 unambiguous symbols and generates valid codes', () => {
-    expect(CODE_ALPHABET).toHaveLength(32)
-    expect(new Set(CODE_ALPHABET).size).toBe(32)
-    for (const bad of '01IO') expect(CODE_ALPHABET).not.toContain(bad)
-    for (let i = 0; i < 50; i++) expect(isValidCode(generateCode())).toBe(true)
+  it('is 4 digits and generates valid codes', () => {
+    expect(CODE_ALPHABET).toBe('0123456789')
+    for (let i = 0; i < 50; i++) expect(generateCode()).toMatch(/^\d{4}$/)
   })
   it('normalizes pasted codes', () => {
-    expect(normalizeCode(' ab3c-d4ef ')).toBe('AB3CD4EF')
-    expect(isValidCode('ab3c-d4ef')).toBe(true)
-    expect(isValidCode('AB3C')).toBe(false)
-    expect(isValidCode('AB3C-D4E0')).toBe(false) // 0 is not in the alphabet
-    expect(formatCode('AB3CD4EF')).toBe('AB3C-D4EF')
+    expect(normalizeCode(' 04-27 ')).toBe('0427')
+    expect(isValidCode('0427')).toBe(true)
+    expect(isValidCode('042')).toBe(false)
+    expect(isValidCode('04271')).toBe(false)
+    expect(isValidCode('04A7')).toBe(false)
+    expect(formatCode('0427')).toBe('0427')
   })
 })
 

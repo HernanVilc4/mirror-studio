@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ClientMessage } from '@mirror-studio/protocol'
+import type { ClientMessage, MsgTo } from '@mirror-studio/protocol'
 import type { UiEvent } from '../main/app-session'
 import type { ThemeInfo, ThemeSource } from '../main/theme'
 
@@ -22,6 +22,12 @@ const api = {
   send: (msg: ClientMessage) => ipcRenderer.invoke('send', msg) as Promise<void>,
   rtcOut: (to: string, kind: 'offer' | 'answer' | 'ice', data: string) => ipcRenderer.invoke('rtc-out', to, kind, data) as Promise<void>,
   leave: () => ipcRenderer.invoke('leave') as Promise<void>,
+  /** Opens the system file picker and sends the chosen file to the chat. False when cancelled. */
+  shareFile: (to: MsgTo) => ipcRenderer.invoke('share-file', to) as Promise<boolean>,
+  /** Saves a chat file in Descargas/MirrorStudio; the result comes as a 'file' event. */
+  saveFile: (fileId: number) => ipcRenderer.invoke('save-file', fileId) as Promise<void>,
+  /** Shows a saved file in its folder (never opens it). */
+  showFile: (fileId: number) => ipcRenderer.invoke('show-file', fileId) as Promise<void>,
   /** TCP video relay: false when the frame was dropped (backed-up link). */
   mediaOut: (to: string, stream: number, data: Uint8Array) => ipcRenderer.invoke('media-out', to, stream, data) as Promise<boolean>,
   mediaModeOut: (to: string, reason?: string) => ipcRenderer.invoke('media-mode-out', to, reason) as Promise<void>,

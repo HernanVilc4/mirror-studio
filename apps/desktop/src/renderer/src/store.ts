@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ControlHealth, SessionState } from '@mirror-studio/protocol'
+import type { ControlHealth, Msg, SessionState } from '@mirror-studio/protocol'
 import type { FoundMeeting, NetInfo, ThemeInfo } from '../../preload'
 
 export type Phase = 'home' | 'prep' | 'room'
@@ -36,6 +36,14 @@ export interface Ui {
   relayCount: number
   /** Current theme and the OS it follows when set to "Sistema" (Windows 10/11, Ubuntu…). */
   theme: ThemeInfo | null
+  /** Chat of the meeting, oldest first, as the host lets this PC see it. */
+  msgs: Msg[]
+  /** Chat messages from others that arrived while the chat panel was closed. */
+  unread: number
+  /** Side panel of the room. */
+  panel: 'people' | 'chat' | null
+  /** Chat files being saved or already saved on this PC. */
+  files: Record<number, 'saving' | 'saved'>
   /** Start-up failed (network info could not be read): shown with a retry button. */
   bootError: string
   set: (p: Partial<Ui>) => void
@@ -46,6 +54,7 @@ export const useUi = create<Ui>((set) => ({
   phase: 'home', intent: null, myName: '', busy: false, error: '',
   net: null, found: [], scanning: false, hostInfo: null, state: null, me: '', notices: [], asks: [],
   presentation: null, controlView: null, controlHealth: null, sharing: false, localPreview: null, theme: null, bootError: '', relayCount: 0,
+  msgs: [], unread: 0, panel: 'people', files: {},
   set: (p) => set(p)
 }))
 

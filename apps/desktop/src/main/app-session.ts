@@ -1,6 +1,14 @@
-import { DEFAULT_PORT, type ClientMessage, type ServerMessage } from '@mirror-studio/protocol'
+import { createHash } from 'node:crypto'
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from 'node:fs'
+import { copyFile, open, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, extname, join as joinPath } from 'node:path'
+import {
+  DEFAULT_PORT, FILE_CHUNK, MAX_FILE_BYTES, blockedFileName, encodeFileChunk, fileChunkCount, validFileName,
+  type ClientMessage, type FileChunk, type MsgTo, type ServerMessage
+} from '@mirror-studio/protocol'
 import { generateCode, PBKDF2_ITERATIONS } from '@mirror-studio/protocol/src/node'
-import { MeetingHost } from './meeting'
+import { FILE_BACKLOG, MeetingHost } from './meeting'
 import { MeetingClient, MeetingServer } from './meeting-net'
 import { RemoteInput, type InputDriver, type InjectorHealth } from './input'
 
@@ -17,6 +25,37 @@ export type UiEvent =
   | { t: 'notice'; text: string }
   /** Network or firewall state changed: the window asks for net-info again. */
   | { t: 'net-changed' }
+  /** A chat file finished downloading (saved in the downloads folder) or failed (a notice says why). */
+  | { t: 'file'; fileId: number; ok: boolean }
+
+const MIME: Record<string, string> = {
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.txt': 'text/plain',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.zip': 'application/zip', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'
+}
+const mimeOf = (name: string) => MIME[extname(name).toLowerCase()] ?? 'application/octet-stream'
+/** How long an offer may wait for the host's file-accept before another file can be sent. */
+const OFFER_TIMEOUT_MS = 15_000
+/** A download asked for again before this only repeats if the first request got no answer. */
+const REQUEST_RETRY_MS = 5_000
+const sha256File = (path: string) => new Promise<string>((resolve, reject) => {
+  const h = createHash('sha256')
+  createReadStream(path).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject)
+})
+/** A name from the host as a plain, allowed file name. */
+const safeName = (name: string) => { const n = basename(name); return validFileName(n) && !blockedFileName(n) ? n : 'archivo' }
+/** `name` in `dir`, or `name (1)`, `name (2)`… when taken. */
+function freePath(dir: string, name: string) {
+  const ext = extname(name), base = basename(name, ext)
+  for (let i = 0; ; i++) {
+    const p = joinPath(dir, i ? `${base} (${i})${ext}` : name)
+    if (!existsSync(p) && !existsSync(p + '.part')) return p
+  }
+}
+interface Upload { path: string; name: string; size: number; to: MsgTo; accepted: boolean; timer: ReturnType<typeof setTimeout> }
+interface Download { size: number; sha256: string; count: number; next: number; fd: number; part: string; hash: ReturnType<typeof createHash> }
 
 /** While this PC is controlled, how often it checks its injector and tells the controller how it is doing. */
 export const HEALTH_MS = 2000
@@ -38,6 +77,13 @@ export class AppSession {
   private healthTimer: ReturnType<typeof setInterval> | null = null
   private probing = false
   private lastHealth: InjectorHealth['code'] = 'ok'
+  /** Where chat files are saved. */
+  downloadDir = joinPath(homedir(), 'Downloads', 'MirrorStudio')
+  private upload: Upload | null = null
+  /** Downloads in progress, and the ones asked for (when) whose file-meta has not come yet. */
+  private downloads = new Map<number, Download>()
+  private requested = new Map<number, number>()
+  private saved = new Map<number, string>()
 
   /** `onControlled` fires with the controller when someone starts controlling THIS PC, and with null when it stops. */
   constructor(
@@ -83,6 +129,7 @@ export class AppSession {
     let joined = false
     client.on('message', (m: ServerMessage) => this.onMessage(m))
     client.on('media', (stream: number, data: Uint8Array) => this.emit({ t: 'media-in', from: 'host', stream, data }))
+    client.on('file', (c: FileChunk) => this.onFileChunk(c))
     client.on('closed', (reason: string) => { if (joined) this.teardown(reason) })
     this.ended = false
     await client.connect(ip, port, code, myName, this.iterations)
@@ -114,6 +161,113 @@ export class AppSession {
   /** Host only: tells a participant that its link now uses the TCP relay. */
   mediaMode(to: string, reason?: string) { this.meeting?.sendMediaMode(to, reason) }
 
+  // ---- files in the chat ---------------------------------------------------------------------
+
+  /** Offers a file from this PC's disk; once the host has all of it, it is posted to the chat for `to`. */
+  async shareFile(path: string, to: MsgTo) {
+    if (!this.active) throw new Error('No estás en una reunión')
+    if (this.upload) throw new Error('Espera a que termine de enviarse el archivo anterior')
+    const name = basename(path)
+    if (!validFileName(name) || name.length > 200) throw new Error('Nombre de archivo no válido')
+    if (blockedFileName(name)) throw new Error('No se permite enviar ese tipo de archivo')
+    const { size } = await stat(path)
+    if (size < 1) throw new Error('El archivo está vacío')
+    if (size > MAX_FILE_BYTES) throw new Error('El archivo pasa de 50 MB')
+    const sha256 = await sha256File(path)
+    if (this.upload || !this.active) throw new Error('Espera a que termine de enviarse el archivo anterior')
+    const u: Upload = {
+      path, name, size, to, accepted: false,
+      timer: setTimeout(() => { if (this.upload === u && !u.accepted) this.upload = null }, OFFER_TIMEOUT_MS)
+    }
+    this.upload = u
+    this.send({ t: 'file-offer', name, size, sha256, mime: mimeOf(name) })
+  }
+
+  private async sendUpload(fileId: number) {
+    const u = this.upload
+    if (!u || u.accepted) return
+    u.accepted = true; clearTimeout(u.timer)
+    const count = fileChunkCount(u.size)
+    let fh: Awaited<ReturnType<typeof open>> | undefined
+    try {
+      fh = await open(u.path, 'r')
+      for (let i = 0; i < count; i++) {
+        if (this.upload !== u) return // the meeting ended
+        const len = Math.min(FILE_CHUNK, u.size - i * FILE_CHUNK)
+        const buf = Buffer.alloc(len)
+        if ((await fh.read(buf, 0, len, i * FILE_CHUNK)).bytesRead !== len) throw new Error('el archivo cambió mientras se enviaba')
+        const chunk = encodeFileChunk(fileId, i, count, buf)
+        if (this.meeting) this.meeting.fileChunk(this.me, chunk)
+        else {
+          // Low priority: video and control input go first.
+          while (this.client && this.upload === u && this.client.backlog > FILE_BACKLOG) await new Promise((r) => setTimeout(r, 20))
+          if (this.upload !== u || !this.client?.sendFileChunk(chunk)) return
+        }
+      }
+      this.send({ t: 'msg-send', to: u.to, body: { kind: 'file', fileId } })
+    } catch (e) {
+      this.emit({ t: 'notice', text: `No se pudo enviar «${u.name}»: ${(e as Error).message}`.slice(0, 200) })
+    } finally {
+      await fh?.close()
+      if (this.upload === u) this.upload = null
+    }
+  }
+
+  /** Saves a chat file in `downloadDir`. It is never opened. */
+  async saveFile(fileId: number) {
+    // A request the host refused (only a notice comes back) may be retried after a while.
+    if (this.downloads.has(fileId) || Date.now() - (this.requested.get(fileId) ?? -Infinity) < REQUEST_RETRY_MS || !this.active) return
+    try { mkdirSync(this.downloadDir, { recursive: true }) } catch (e) { return this.fileFailed(fileId, (e as Error).message) }
+    if (this.meeting) {
+      // The host reads its own stored copy: there is no socket to itself.
+      const f = this.meeting.localFile(this.me, fileId)
+      if (!f) return this.fileFailed(fileId, 'ese archivo no está disponible')
+      const dest = freePath(this.downloadDir, safeName(f.name))
+      try { await copyFile(f.path, dest) } catch (e) { return this.fileFailed(fileId, (e as Error).message) }
+      this.saved.set(fileId, dest)
+      return this.emit({ t: 'file', fileId, ok: true })
+    }
+    this.requested.set(fileId, Date.now())
+    this.send({ t: 'file-get', fileId })
+  }
+  /** Where a downloaded file was saved, for "Mostrar en la carpeta". */
+  savedPath(fileId: number) { return this.saved.get(fileId) }
+
+  private onFileMeta(m: Extract<ServerMessage, { t: 'file-meta' }>) {
+    if (!this.requested.delete(m.fileId) || this.downloads.has(m.fileId)) return // not asked for, or already running
+    const part = freePath(this.downloadDir, safeName(m.name)) + '.part'
+    let fd: number
+    try { fd = openSync(part, 'w') } catch (e) { return this.fileFailed(m.fileId, (e as Error).message) }
+    this.downloads.set(m.fileId, { size: m.size, sha256: m.sha256, count: fileChunkCount(m.size), next: 0, fd, part, hash: createHash('sha256') })
+  }
+  private onFileChunk(c: FileChunk) {
+    const d = this.downloads.get(c.fileId)
+    if (!d) return
+    const expect = c.index < d.count - 1 ? FILE_CHUNK : d.size - FILE_CHUNK * (d.count - 1)
+    if (c.count !== d.count || c.index !== d.next || c.payload.length !== expect) return this.dropDownload(c.fileId, 'llegó incompleto')
+    try { writeSync(d.fd, c.payload) } catch (e) { return this.dropDownload(c.fileId, (e as Error).message) }
+    d.hash.update(c.payload)
+    if (++d.next < d.count) return
+    closeSync(d.fd); d.fd = -1
+    if (d.hash.digest('hex') !== d.sha256) return this.dropDownload(c.fileId, 'llegó dañado')
+    const dest = d.part.slice(0, -'.part'.length)
+    try { renameSync(d.part, dest) } catch (e) { return this.dropDownload(c.fileId, (e as Error).message) }
+    this.downloads.delete(c.fileId)
+    this.saved.set(c.fileId, dest)
+    this.emit({ t: 'file', fileId: c.fileId, ok: true })
+  }
+  private discard(d: Download | undefined) {
+    if (!d) return
+    if (d.fd >= 0) { try { closeSync(d.fd) } catch { /* already closed */ } }
+    try { unlinkSync(d.part) } catch { /* already gone */ }
+  }
+  private dropDownload(fileId: number, why: string) { this.discard(this.downloads.get(fileId)); this.fileFailed(fileId, why) }
+  private fileFailed(fileId: number, why: string) {
+    this.downloads.delete(fileId)
+    this.emit({ t: 'notice', text: `No se pudo descargar el archivo: ${why}`.slice(0, 200) })
+    this.emit({ t: 'file', fileId, ok: false })
+  }
+
   leave() {
     if (this.meeting) this.meeting.leave(this.me)
     else this.client?.close()
@@ -142,6 +296,12 @@ export class AppSession {
         if (m.from === this.input.controlledBy) { this.input.reset(); void this.reportHealth(m.from) }
         break
       case 'closed': this.stopControlled(); break
+      case 'file-accept': void this.sendUpload(m.fileId); break
+      case 'file-meta': this.onFileMeta(m); break
+      case 'notice':
+        // A refused offer only gets a notice: free the slot so another file can be sent.
+        if (this.upload && !this.upload.accepted) { clearTimeout(this.upload.timer); this.upload = null }
+        break
     }
     this.emit({ t: 'message', m })
   }
@@ -187,6 +347,9 @@ export class AppSession {
     if (this.ended) return
     this.ended = true
     this.stopControlled() // a dropped cable or a crashed host must not leave keys held
+    if (this.upload) { clearTimeout(this.upload.timer); this.upload = null }
+    for (const d of this.downloads.values()) this.discard(d)
+    this.downloads.clear(); this.requested.clear(); this.saved.clear()
     this.server?.stop(); this.server = undefined
     this.meeting = undefined; this.client = undefined; this.me = ''
     this.emit({ t: 'closed', reason })

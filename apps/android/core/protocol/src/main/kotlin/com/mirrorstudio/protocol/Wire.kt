@@ -243,10 +243,10 @@ object Wire {
         }
 }
 
-// ---- codigo de la reunion: 8 caracteres de un alfabeto de 32 sin 0, O, 1, I ----
+// ---- codigo de la reunion: 4 digitos ----
 
-const val CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-const val CODE_LENGTH = 8
+const val CODE_ALPHABET = "0123456789"
+const val CODE_LENGTH = 4
 
 fun normalizeCode(input: String): String =
     input.uppercase(java.util.Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }
@@ -256,4 +256,4 @@ fun isValidCode(input: String): Boolean {
     return c.length == CODE_LENGTH && c.all { it in CODE_ALPHABET }
 }
 
-fun formatCode(code: String): String = "${code.take(4)}-${code.drop(4)}"
+fun formatCode(code: String): String = code

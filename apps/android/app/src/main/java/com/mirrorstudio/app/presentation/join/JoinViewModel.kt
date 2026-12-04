@@ -6,6 +6,7 @@ import com.mirrorstudio.app.domain.JoinMeetingUseCase
 import com.mirrorstudio.app.domain.JoinMeetingUseCase.Field
 import com.mirrorstudio.app.domain.JoinPreferences
 import com.mirrorstudio.network.VERSION_MISMATCH
+import com.mirrorstudio.protocol.CODE_LENGTH
 import com.mirrorstudio.protocol.normalizeCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,11 +44,10 @@ class JoinViewModel(
     fun onHost(v: String) = _state.update { it.copy(host = v.trim(), fieldError = null, error = null, versionMismatch = false) }
     fun onPort(v: String) = _state.update { it.copy(port = v.filter(Char::isDigit).take(5), fieldError = null, error = null) }
     fun onName(v: String) = _state.update { it.copy(name = v.take(64), fieldError = null, error = null) }
-    /** Acepta minusculas, espacios o guiones y lo muestra como K7Q4-M2XP. */
+    /** Acepta espacios o guiones; guarda solo los 4 digitos. */
     fun onCode(v: String) = _state.update { it.copy(code = clean(v), fieldError = null, error = null) }
 
-    /** Se guarda sin guion; la pantalla lo muestra como K7Q4-M2XP. */
-    private fun clean(v: String): String = normalizeCode(v).take(8)
+    private fun clean(v: String): String = normalizeCode(v).filter(Char::isDigit).take(CODE_LENGTH)
 
     fun submit() {
         val s = _state.value

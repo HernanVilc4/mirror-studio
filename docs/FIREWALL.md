@@ -41,10 +41,10 @@ Windows clasifica cada red como Pública, Privada o Dominio. La regla cubre los 
 | Conecta, la imagen tarda ~5 s y sale «modo compatible (TCP)» | El UDP está bloqueado (regla de bloqueo, antivirus, GPO) | Funciona igual. Para la vía rápida: aceptar el UAC o **Reparar firewall**; con antivirus, permitir `Mirror Studio.exe` en él |
 | «Esta PC y el anfitrión tienen versiones distintas» | Una PC tiene la versión vieja (protocolo v3) | Instalar la misma versión en todas las PCs |
 | Anuncia una IP equivocada | Hay adaptadores virtuales (VMware, WSL, VPN) | La app elige el Ethernet real; la IP aparece en el pie de la ventana. Si es otra, desactiva el adaptador virtual |
-| «Código incorrecto» varias veces | Bloqueo de 1 minuto tras 5 intentos fallidos desde esa PC | Esperar un minuto y escribir el código de 8 caracteres (sin 0, 1, I ni O) |
+| «Código incorrecto» varias veces | Bloqueo de 1 minuto tras 5 intentos fallidos desde esa PC | Esperar un minuto y escribir el código de 4 dígitos |
 | El puerto 47800 ya está en uso | Otra reunión de Mirror Studio abierta en el mismo equipo | Cerrarla primero |
 
 ## Seguridad
-- El código de reunión (8 caracteres) **no viaja por la red**; solo sirve para demostrar que quien entra lo conoce. Todo lo demás va cifrado, también el vídeo del modo compatible (TCP).
+- El código de reunión (4 dígitos) **no viaja por la red**; solo sirve para demostrar que quien entra lo conoce. Todo lo demás va cifrado, también el vídeo del modo compatible (TCP).
 - La lista de «reuniones detectadas» muestra el nombre y el número de personas a cualquiera en la subred, sin código. Entrar sí requiere el código.
 - El control remoto solo funciona con permiso de la persona controlada, con una barra roja siempre visible y con el atajo **Ctrl+Alt+Esc** para detenerlo.

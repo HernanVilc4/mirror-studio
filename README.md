@@ -31,7 +31,7 @@ npm run dist -w @mirror-studio/desktop     # release/Mirror Studio Setup 0.1.0.e
 Participante ──ws:47800 (handshake + AES-GCM)──► Anfitrión (MeetingHost valida todo)
 Participante ══ WebRTC (DTLS-SRTP): pantalla + sonido de la PC ══► Concentrador en la ventana del anfitrión
 ```
-El anfitrión es el creador; si sale, la reunión termina. El código de reunión (8 caracteres) no viaja por la red: se usa en un intercambio de claves X25519 con confirmación HMAC (ver `packages/protocol/src/node.ts`, con su límite conocido frente a un atacante activo).
+El anfitrión es el creador; si sale, la reunión termina. El código de reunión (4 dígitos) no viaja por la red: se usa en un intercambio de claves X25519 con confirmación HMAC (ver `packages/protocol/src/node.ts`, con su límite conocido frente a un atacante activo).
 
 ## Estado real
 

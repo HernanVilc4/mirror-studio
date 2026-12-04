@@ -325,7 +325,7 @@ function media(): MessageVectors {
 
 /** A full handshake with fixed keys, nonces, salt and code, every intermediate value, and sealed frames. */
 export function handshakeVector() {
-  const code = 'K7M2-QX9P', name = 'Galaxy de Ana', salt = 'EBESExQVFhcYGRobHB0eHw=='
+  const code = '04-27', name = 'Galaxy de Ana', salt = 'EBESExQVFhcYGRobHB0eHw=='
   const clientPriv = createHash('sha256').update('mirror-studio vector client').digest()
   const hostPriv = createHash('sha256').update('mirror-studio vector host').digest()
   const clientNonce = 'AAECAwQFBgcICQoLDA0ODw==', hostNonce = 'IDAhMSIyIzMkNCU1JjYnNw=='

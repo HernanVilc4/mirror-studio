@@ -1,4 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { AppSession, type UiEvent } from './app-session'
 import type { InputDriver } from './input'
 import type { ServerMessage } from '@mirror-studio/protocol'
@@ -59,7 +63,7 @@ describe('meeting end to end between two sessions', () => {
     await expect(a.s.host('B', 'A', 0, '127.0.0.1')).rejects.toThrow('Ya estás')
     const b = make()
     await expect(b.s.join('127.0.0.1', port, 'AAAAAAAA', 'B')).rejects.toThrow('Código incorrecto')
-    expect(code).toHaveLength(8)
+    expect(code).toMatch(/^\d{4}$/)
   })
 
   it('a failed join leaves no trace: no "closed" event, and the user can try again', async () => {
@@ -228,5 +232,47 @@ describe('cerrar la aplicación', () => {
     const { prof } = await lab()
     prof.s.dispose(); prof.s.dispose()
     expect(prof.events.filter((e) => e.t === 'closed')).toHaveLength(1)
+  })
+})
+
+describe('chat y archivos', () => {
+  const tmp = () => mkdtempSync(join(tmpdir(), 'ms-test-'))
+  const saved = (x: ReturnType<typeof make>) => x.events.filter((e): e is Extract<UiEvent, { t: 'file' }> => e.t === 'file')
+
+  it('un mensaje llega a los dos lados', async () => {
+    const { prof, luis } = await lab()
+    luis.s.send({ t: 'msg-send', to: 'all', body: { kind: 'text', text: 'hola' } })
+    expect(await until(() => prof.of('msg').some((m) => m.body.kind === 'text' && m.body.text === 'hola'))).toBe(true)
+  })
+
+  it('un archivo de 100 KB va del participante al anfitrión y vuelve, igual byte a byte', async () => {
+    const { prof, luis } = await lab()
+    const src = join(tmp(), 'notas.pdf')
+    const data = randomBytes(100 * 1024) // three chunks
+    writeFileSync(src, data)
+    prof.s.downloadDir = tmp(); luis.s.downloadDir = tmp()
+    await luis.s.shareFile(src, 'all')
+    expect(await until(() => prof.of('msg').some((m) => m.body.kind === 'file'))).toBe(true)
+    const m = prof.of('msg').find((x) => x.body.kind === 'file')!
+    if (m.body.kind !== 'file') throw new Error()
+    expect(m.body).toMatchObject({ name: 'notas.pdf', size: data.length, mime: 'application/pdf' })
+    // The host reads its own copy; the participant downloads it over the socket.
+    await prof.s.saveFile(m.body.fileId)
+    await luis.s.saveFile(m.body.fileId)
+    expect(await until(() => saved(prof).length === 1 && saved(luis).length === 1)).toBe(true)
+    for (const x of [prof, luis]) {
+      expect(saved(x)[0].ok).toBe(true)
+      const path = x.s.savedPath(m.body.fileId)!
+      expect(path.endsWith('notas.pdf')).toBe(true)
+      expect(readFileSync(path).equals(data)).toBe(true)
+    }
+  })
+
+  it('no ofrece tipos bloqueados ni archivos vacíos', async () => {
+    const { luis } = await lab()
+    const dir = tmp()
+    writeFileSync(join(dir, 'x.exe'), 'MZ'); writeFileSync(join(dir, 'vacio.txt'), '')
+    await expect(luis.s.shareFile(join(dir, 'x.exe'), 'all')).rejects.toThrow('No se permite')
+    await expect(luis.s.shareFile(join(dir, 'vacio.txt'), 'all')).rejects.toThrow('vacío')
   })
 })

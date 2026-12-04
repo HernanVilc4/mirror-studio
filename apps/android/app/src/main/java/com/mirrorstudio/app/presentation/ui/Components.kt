@@ -270,16 +270,3 @@ fun initials(name: String): String =
 fun Chip(text: String, modifier: Modifier = Modifier, bg: Color = Ms.AccentSoft, fg: Color = Ms.Accent) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = fg, modifier = modifier.background(bg, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp))
 }
-
-/** Muestra un codigo de 8 caracteres como K7Q4-M2XP sin tocar el texto guardado (el cursor no salta). */
-object CodeVisualTransformation : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val raw = text.text
-        val shown = if (raw.length > 4) raw.take(4) + "-" + raw.drop(4) else raw
-        val map = object : OffsetMapping {
-            override fun originalToTransformed(offset: Int) = if (offset > 4) offset + 1 else offset
-            override fun transformedToOriginal(offset: Int) = if (offset > 4) offset - 1 else offset
-        }
-        return TransformedText(AnnotatedString(shown), map)
-    }
-}

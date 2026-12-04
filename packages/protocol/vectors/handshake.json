@@ -10,8 +10,8 @@
   ],
   "protocolVersion": 5,
   "inputs": {
-    "code": "K7M2-QX9P",
-    "codeNormalized": "K7M2QX9P",
+    "code": "04-27",
+    "codeNormalized": "0427",
     "iterations": 200000,
     "saltB64": "EBESExQVFhcYGRobHB0eHw==",
     "name": "Galaxy de Ana",
@@ -46,42 +46,42 @@
     },
     "confirm": {
       "t": "confirm",
-      "mac": "90355a3602312ad9a99d09232235fb3e097371b560b3de735b1a528145433e7f"
+      "mac": "a9e86f2ac79a05d04a37559d43f7ee2c07d67d135a2d9a3fd2cc637c826c462f"
     },
     "confirmOk": {
       "t": "confirm-ok",
-      "mac": "a7376f71e89654300d7950a0fee88946c6dcdeca57e17508a16bc321d95ed0d1"
+      "mac": "49840b2d777a47d4932c1760c1a556026667c68e20ea53dc7b64baaeb7c7bc48"
     }
   },
   "derived": {
     "clientPublicKey": "d398e8e9efe71916eff71fea677d22fc273c2f7140439c4699e97acdc5934a2b",
     "hostPublicKey": "91f7f1d89ecde177b7b96f3d1ebecc1b1ef72d8455db9c6a5eca274ce5c6642a",
-    "codeKey": "0a56666f035bde8255a823e875a058dbb9bd7ea9d4bfcee429a856e22f197330",
+    "codeKey": "0e5ef430efb489549dd9d8f59dafc0cb62555be5f06c5e12272689de77366750",
     "dh": "3a21cf0a4122ce22b25adad0d1f981bafaa5672a73ca51f325e631d240406371",
     "transcriptInput": "[\"05jo6e/nGRbv9x/qZ30i/Cc8L3FAQ5xGmel6zcWTSis=\",\"kffx2J7N4Xe3uW89Hr7MGx73LYRV25xqXsonTOXGZCo=\",\"AAECAwQFBgcICQoLDA0ODw==\",\"IDAhMSIyIzMkNCU1JjYnNw==\",\"EBESExQVFhcYGRobHB0eHw==\",\"Galaxy de Ana\"]",
     "transcript": "524796158b2a0fb4d6232eee46582c295f2376fb4598bee4b3f2c58b06350802",
-    "c2hKey": "ac0afc0163e9747e84697d91a2a57910eaa45353834ca96739ea56415c3cb4c7",
-    "h2cKey": "312e437539307392a6960ac98d942ab66845a6b1c47f31550810d727777c4bb3",
-    "confirmKey": "b789b8bb76f2cf5ce52173ca9614e1247cc631cac3f8cb3e0c11bb659288358b",
-    "clientMac": "90355a3602312ad9a99d09232235fb3e097371b560b3de735b1a528145433e7f",
-    "hostMac": "a7376f71e89654300d7950a0fee88946c6dcdeca57e17508a16bc321d95ed0d1"
+    "c2hKey": "a2ae3250eb7e1db0cc2d52c0fbedf474d71559c77904845afeeee43a04190af4",
+    "h2cKey": "9a4a35b98080b7020dcc52432ac7b4c18d6d6bc89fab1927d10680d4b41b6da1",
+    "confirmKey": "5ad49689da462b6f79af40ade513a34b3e590cebda4bff251b9b2097dc2b9c92",
+    "clientMac": "a9e86f2ac79a05d04a37559d43f7ee2c07d67d135a2d9a3fd2cc637c826c462f",
+    "hostMac": "49840b2d777a47d4932c1760c1a556026667c68e20ea53dc7b64baaeb7c7bc48"
   },
   "sealed": [
     {
       "direction": "client->host",
       "counter": 0,
-      "keyHex": "ac0afc0163e9747e84697d91a2a57910eaa45353834ca96739ea56415c3cb4c7",
+      "keyHex": "a2ae3250eb7e1db0cc2d52c0fbedf474d71559c77904845afeeee43a04190af4",
       "nonceHex": "000000000000000000000000",
       "plaintext": "{\"t\":\"present-start\",\"source\":\"camera\"}",
-      "frameHex": "00000000000000002a9ed331286d787b5fa08368714bb654feab36dcce7983db6bcdc88d980d0ef5cd7addecd841beb2aef91d65167151bae90ae71efa09d4"
+      "frameHex": "0000000000000000cb5b93063f3f2a4958e57fd5a50d4ad75205f0889ecc073bb8a890f280b0c838e2af4b905568ec778062020f019af4b571548b75bb0b87"
     },
     {
       "direction": "host->client",
       "counter": 0,
-      "keyHex": "312e437539307392a6960ac98d942ab66845a6b1c47f31550810d727777c4bb3",
+      "keyHex": "9a4a35b98080b7020dcc52432ac7b4c18d6d6bc89fab1927d10680d4b41b6da1",
       "nonceHex": "000000000000000000000000",
       "plaintext": "{\"t\":\"notice\",\"text\":\"Ahora eres docente\"}",
-      "frameHex": "00000000000000005d210ee1bd9b90e64dbede4e5bff4735b3d056fbca74a4acd38a98f8b9f846e0e8a1830480258a69f88590ee2774c750296d25cf398a7d934cf0"
+      "frameHex": "0000000000000000e0073ae4887749cd5cbe6b8f8b071b3303d509483fcd310df22c57b2e6cc4fe1fe739cf4759fcd96e3f017fff35bc594d6ab1e6b2fa082073fa5"
     }
   ]
 }

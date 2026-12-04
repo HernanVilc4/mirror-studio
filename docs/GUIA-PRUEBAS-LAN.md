@@ -13,7 +13,7 @@ En esta guía:
 - **PC A** = anfitrión, quien crea la reunión.
 - **PC B** = invitado, quien se une. Si hay más PCs, son **C**, **D**…
 
-> La IP de A **puede cambiar** de un día a otro (la Wi-Fi la asigna por DHCP). Usa siempre la que aparece arriba en la sala de A, junto al código de 8 caracteres. En los ejemplos de abajo, `172.20.86.233` es solo un ejemplo.
+> La IP de A **puede cambiar** de un día a otro (la Wi-Fi la asigna por DHCP). Usa siempre la que aparece arriba en la sala de A, junto al código de 4 dígitos. En los ejemplos de abajo, `172.20.86.233` es solo un ejemplo.
 
 ## 2. Requisitos del sistema
 

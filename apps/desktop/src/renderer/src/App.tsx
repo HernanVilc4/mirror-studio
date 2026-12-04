@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  canAssign, canKick, canPresent, canRequestControl, formatCode, isValidCode, mapPointToVideo,
-  type ControlInput, type Participant, type Role
+  canAssign, canKick, canPresent, canRequestControl, formatCode, isSafeLink, isValidCode, mapPointToVideo,
+  type ControlInput, type Msg, type Participant, type Role
 } from '@mirror-studio/protocol'
 import type { CaptureSource } from '../../preload'
 import { useUi, selfOf, notify, type Intent } from './store'
@@ -60,7 +60,7 @@ function Main() {
 
 // ---- Icons and round controls (Meet-style: icon only, name in tooltip and aria-label) ------------------
 
-type IconName = 'present' | 'cursor' | 'leave' | 'more' | 'stop' | 'plus' | 'arrow' | 'refresh' | 'copy' | 'check' | 'help' | 'x' | 'users' | 'expand' | 'shrink' | 'eye' | 'eye-off' | 'link' | 'network' | 'shield' | 'login' | 'monitor' | 'sun' | 'moon'
+type IconName = 'present' | 'cursor' | 'leave' | 'more' | 'stop' | 'plus' | 'arrow' | 'refresh' | 'copy' | 'check' | 'help' | 'x' | 'users' | 'expand' | 'shrink' | 'eye' | 'eye-off' | 'link' | 'network' | 'shield' | 'login' | 'monitor' | 'sun' | 'moon' | 'chat' | 'clip' | 'send' | 'file'
 const PATHS: Record<IconName, React.ReactNode> = {
   'present': <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4M12 13V8M9.5 10.5L12 8l2.5 2.5" /></>,
   'stop': <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /><rect x="9" y="7" width="6" height="6" rx="1" /></>,
@@ -85,6 +85,10 @@ const PATHS: Record<IconName, React.ReactNode> = {
   'eye': <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   'eye-off': <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.2 6.2A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.8-1.8M9.9 9.9a3 3 0 0 0 4.2 4.2" />,
   'link': <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+  'chat': <path d="M4 5h16v11H9l-5 4z" />,
+  'clip': <path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5" />,
+  'send': <path d="M4 12l16-8-6 16-2.5-6.5zM11.5 13.5L20 4" />,
+  'file': <><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5" /></>,
   'more': <><circle cx="12" cy="5" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="12" cy="19" r="1.2" /></>
 }
 function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
@@ -415,8 +419,8 @@ function Prep() {
         <label className="text-sm">Tu nombre<input className={`${field} mt-1`} value={myName} maxLength={64} onChange={(e) => set({ myName: e.target.value })} /></label>
         {joining && (
           <label className="text-sm">Código de la reunión
-            <input className={`${field} mt-1 font-mono tracking-widest`} value={code} placeholder="XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 9))} aria-describedby="code-help" />
-            <span id="code-help" className="mt-1 block text-xs text-muted">Te lo da quien creó la reunión. Son 8 caracteres.</span>
+            <input className={`${field} mt-1 font-mono tracking-widest`} value={code} placeholder="0000" inputMode="numeric" autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-describedby="code-help" />
+            <span id="code-help" className="mt-1 block text-xs text-muted">Te lo da quien creó la reunión. Son 4 dígitos.</span>
           </label>
         )}
         {error && <p role="alert" className="text-sm text-warn">{error}</p>}
@@ -432,10 +436,9 @@ function Prep() {
 // ---- Room ------------------------------------------------------------------------------------------
 
 function Room() {
-  const { state, me, hostInfo, presentation, controlView, sharing, rtt, localPreview, relayCount } = useUi()
+  const { state, me, hostInfo, presentation, controlView, sharing, rtt, localPreview, relayCount, panel, unread } = useUi()
   const self = selfOf(useUi.getState())
   const [picker, setPicker] = useState(false)
-  const [side, setSide] = useState(true)
   if (!state || !self) return null
   const controlling = state.controls.find((c) => c.controller === me)
   const controlled = state.controls.find((c) => c.target === me)
@@ -454,11 +457,8 @@ function Room() {
               <CopyButton what="IP y código" text={`${hostInfo.ip ?? hostInfo.ips[0] ?? ''} ${formatCode(hostInfo.code)}`} icon="link" boxed />
             </div>
           )}
-          <button aria-label={side ? 'Ocultar participantes' : 'Mostrar participantes'} title={side ? 'Ocultar participantes' : 'Mostrar participantes'} aria-expanded={side} onClick={() => setSide(!side)}
-            className={`group relative grid h-9 w-9 place-items-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-accent ${side ? 'border-accent/50 bg-accent/15 text-accent' : 'border-line bg-line/60 hover:border-accent/50'}`}>
-            <span aria-hidden className="ico ico-pop"><Icon name="users" size={18} /></span>
-            <span aria-hidden className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-on-primary">{state.participants.length}</span>
-          </button>
+          <PanelButton icon="users" open={panel === 'people'} label="participantes" badge={state.participants.length} onClick={() => C.openPanel(panel === 'people' ? null : 'people')} />
+          <PanelButton icon="chat" open={panel === 'chat'} label="chat" badge={unread || undefined} onClick={() => C.openPanel(panel === 'chat' ? null : 'chat')} />
         </div>
       </header>
       {controlled && <div role="alert" className="bg-red-600 px-5 py-2 text-sm text-white">{name(controlled.controller)} controla este equipo.</div>}
@@ -471,7 +471,8 @@ function Room() {
             : presenter ? <Placeholder text={`Esperando la pantalla de ${presenter.name}…`} />
             : <Grid people={state.participants} />}
         </section>
-        <aside hidden={!side} className="side-in w-80 shrink-0 overflow-auto border-l border-line bg-surface/40 p-3" aria-label="Participantes">
+        {panel === 'chat' && <aside className="side-in flex w-80 shrink-0 flex-col border-l border-line bg-surface/40" aria-label="Chat"><ChatPanel self={self} /></aside>}
+        <aside hidden={panel !== 'people'} className="side-in w-80 shrink-0 overflow-auto border-l border-line bg-surface/40 p-3" aria-label="Participantes">
           <h2 className="mb-2 px-1 text-sm font-medium text-muted">Participantes</h2>
           <ul className="flex flex-col gap-1">{state.participants.map((p) => <Row key={p.id} p={p} self={self} controlled={state.controls.some((c) => c.target === p.id)} presenting={state.presenter === p.id} />)}</ul>
           {state.controls.length > 0 && (
@@ -497,6 +498,111 @@ function Room() {
       {picker && <SourcePicker onClose={() => setPicker(false)} />}
     </>
   )
+}
+
+function PanelButton({ icon, open, label, badge, onClick }: { icon: IconName; open: boolean; label: string; badge?: number; onClick: () => void }) {
+  const text = `${open ? 'Ocultar' : 'Mostrar'} ${label}`
+  return (
+    <button aria-label={badge && icon === 'chat' ? `${text} (${badge} sin leer)` : text} title={text} aria-expanded={open} onClick={onClick}
+      className={`group relative grid h-9 w-9 place-items-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-accent ${open ? 'border-accent/50 bg-accent/15 text-accent' : 'border-line bg-line/60 hover:border-accent/50'}`}>
+      <span aria-hidden className="ico ico-pop"><Icon name={icon} size={18} /></span>
+      {badge !== undefined && <span aria-hidden className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-on-primary">{badge}</span>}
+    </button>
+  )
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const fileSize = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+
+function ChatPanel({ self }: { self: Participant }) {
+  const { msgs, state, me } = useUi()
+  const [text, setText] = useState('')
+  const [pick, setPick] = useState<'all' | 'teachers'>('all')
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }) }, [msgs.length])
+  if (!state) return null
+  const teacher = self.role !== 'participant'
+  // The host enforces these rules too; here they only explain why something is off.
+  const chatOff = !teacher && state.settings.chat === 'off'
+  const shareOff = !teacher && state.settings.share === 'off'
+  const onlyTeachers = !teacher && (state.settings.chat === 'teachers' || state.settings.share === 'teachers')
+  const to = onlyTeachers ? 'teachers' : pick
+  const name = (id: string | null) => id === null ? 'Anónimo' : id === me ? 'Tú' : state.participants.find((p) => p.id === id)?.name ?? 'Alguien que salió'
+  const submit = () => { if (!text.trim() || chatOff) return; C.sendChat(text, to); setText('') }
+  return (
+    <>
+      <h2 className="px-4 pb-2 pt-3 text-sm font-medium text-muted">Chat</h2>
+      <ol ref={list} className="flex flex-1 flex-col gap-3 overflow-auto px-4 pb-3" aria-label="Mensajes">
+        {msgs.length === 0 && <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm text-muted">Aún no hay mensajes.</li>}
+        {msgs.map((m) => (
+          <li key={m.id} className="anim-rise">
+            <div className="flex items-baseline gap-2 text-xs text-muted">
+              <b className="truncate font-medium text-fg">{name(m.from)}</b><span>{clock(m.at)}</span>
+              {m.to !== 'all' && <span>· {m.to === 'teachers' ? 'a docentes' : 'privado'}</span>}
+            </div>
+            <MsgBody m={m} />
+          </li>
+        ))}
+      </ol>
+      <form className="flex flex-col gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {chatOff ? <p className="text-xs text-warn">El docente desactivó el chat.</p>
+          : onlyTeachers ? <p className="text-xs text-muted">Por ahora solo puedes escribir a los docentes.</p>
+          : <label className="flex items-center gap-2 text-xs text-muted">Para
+              <select className="rounded-lg border border-line bg-bg px-2 py-1 text-xs text-fg" value={pick} onChange={(e) => setPick(e.target.value as 'all' | 'teachers')}>
+                <option value="all">Todos</option><option value="teachers">Docentes</option>
+              </select>
+            </label>}
+        <div className="flex items-end gap-2">
+          <button type="button" aria-label="Enviar un archivo" title={shareOff ? 'El docente desactivó compartir archivos' : 'Enviar un archivo (hasta 50 MB)'} disabled={shareOff} onClick={() => void C.shareFile(to)}
+            className="group grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-hover text-fg transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
+            <span aria-hidden className="ico ico-pop"><Icon name="clip" size={18} /></span>
+          </button>
+          <textarea aria-label="Mensaje" rows={2} maxLength={1000} value={text} disabled={chatOff} placeholder={chatOff ? '' : 'Escribe un mensaje'}
+            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
+            className={`${field} min-h-10 resize-none py-2 disabled:opacity-40`} />
+          <button type="submit" aria-label="Enviar mensaje" title="Enviar (Intro)" disabled={chatOff || !text.trim()}
+            className="group grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-on-primary transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+            <span aria-hidden className="ico ico-slide"><Icon name="send" size={18} /></span>
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}
+
+/** One message's content. Links and files never open by themselves: only from their button. */
+function MsgBody({ m }: { m: Msg }) {
+  const saved = useUi((s) => s.files[m.body.kind === 'file' ? m.body.fileId : -1])
+  const b = m.body
+  const card = 'mt-1 flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2'
+  const small = 'shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50'
+  if (b.kind === 'text') return <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{b.text}</p>
+  if (b.kind === 'question') return (
+    <p className="mt-1 whitespace-pre-wrap break-words rounded-xl border-l-4 border-accent bg-accent/10 px-3 py-2 text-sm">
+      <span className="mb-0.5 block text-[11px] font-medium text-accent">Pregunta{m.answered ? ' · respondida' : ''}</span>{b.text}
+    </p>
+  )
+  if (b.kind === 'link') {
+    let host = b.url
+    try { host = new URL(b.url).host } catch { /* shown as is */ }
+    return (
+      <div className={card}>
+        <span aria-hidden className="text-accent"><Icon name="link" size={18} /></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{b.title ?? host}</span><span className="block truncate text-xs text-muted">{b.url}</span></span>
+        {isSafeLink(b.url) && <button className={small} onClick={() => window.open(b.url)}>Abrir</button>}
+      </div>
+    )
+  }
+  if (b.kind === 'file') return (
+    <div className={card}>
+      <span aria-hidden className="text-accent"><Icon name="file" size={18} /></span>
+      <span className="min-w-0 flex-1"><span className="block truncate text-sm" title={b.name}>{b.name}</span><span className="block text-xs text-muted">{fileSize(b.size)}</span></span>
+      {saved === 'saved'
+        ? <button className={small} title="Está en Descargas › MirrorStudio" onClick={() => C.showFile(b.fileId)}>Mostrar en la carpeta</button>
+        : <button className={small} disabled={saved === 'saving'} onClick={() => C.saveFile(b.fileId)}>{saved === 'saving' ? 'Descargando…' : 'Descargar'}</button>}
+    </div>
+  )
+  return <p className="mt-0.5 text-sm text-muted">Encuesta: por ahora se responde desde la app del teléfono.</p>
 }
 
 /** Copies `text`. No words: the copy glyph says it, then a check pops in with a ring burst. */

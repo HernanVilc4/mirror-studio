@@ -2,17 +2,17 @@
 //
 // Authenticated key exchange for ws:// signaling, built only from node:crypto primitives:
 //   1. Both sides send an ephemeral X25519 key + nonce. The session `salt` comes from the host.
-//   2. codeKey = PBKDF2-SHA256(code, salt, N). The code (40 bits) NEVER travels on the wire.
+//   2. codeKey = PBKDF2-SHA256(code, salt, N). The code (4 digits) NEVER travels on the wire.
 //   3. keys = HKDF(dh || codeKey, transcript). A passive observer lacks `dh`, so it cannot even test
 //      guesses of the code offline. Every later frame is AES-256-GCM with a strictly increasing counter.
 //   4. Both sides prove knowledge of codeKey with an HMAC over the full transcript (incl. the name).
 //
 // Known limit (no PAKE library available): an ACTIVE man-in-the-middle that completes its own DH with a
-// client can test code guesses offline, each guess costing one PBKDF2 run. 40 bits x 200k iterations makes
-// that impractical, but it is weaker than a real PAKE (SPAKE2/OPAQUE); replace if the threat model grows.
+// client can test code guesses offline, each guess costing one PBKDF2 run. With 4 digits (10 000 codes)
+// that takes minutes, so the short code is only as safe as the LAN; replace with SPAKE2/OPAQUE if that matters.
 import {
   createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey,
-  diffieHellman, generateKeyPairSync, hkdfSync, pbkdf2Sync, randomBytes, timingSafeEqual, type KeyObject
+  diffieHellman, generateKeyPairSync, hkdfSync, pbkdf2Sync, randomBytes, randomInt, timingSafeEqual, type KeyObject
 } from 'node:crypto'
 import {
   CODE_ALPHABET, CODE_LENGTH, PC_CAPS, PROTOCOL_VERSION, normalizeCode,
@@ -26,8 +26,7 @@ const b64 = (b: Buffer) => b.toString('base64')
 const unb64 = (s: string) => Buffer.from(s, 'base64')
 
 export function generateCode(): string {
-  // 32 symbols: `byte & 31` is uniform.
-  return [...randomBytes(CODE_LENGTH)].map((x) => CODE_ALPHABET[x & 31]).join('')
+  return Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
 }
 export const generateSalt = () => b64(randomBytes(16))
 /** Pairing token: 16 random bytes, base64url without padding. */
