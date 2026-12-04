@@ -1,6 +1,39 @@
 # Handoff — Mirror Studio (Windows, solo PC a PC en LAN)
 
-Actualizado: 27 de noviembre de 2026 (sesión «pantalla negra y velocidad»). Lo del 23 sigue abajo, desde «0. Retomar aquí (sesión del 23)».
+Actualizado: 3 de diciembre de 2026 (sesión «chat, archivos y código de 4 dígitos»). Lo del 27-nov sigue abajo, desde «00.».
+
+## 000. Sesión del 3-dic: chat + archivos en escritorio, código de 4 dígitos (rama `chat-archivos-codigo-4`)
+
+### Estado git
+- Rama **`chat-archivos-codigo-4`** (commit `2875447`), subida a origin. **No está unida a `main`.**
+- PR por abrir: https://github.com/HernanVilc4/mirror-studio/pull/new/chat-archivos-codigo-4
+
+### Qué se hizo
+- **Código de reunión: 4 dígitos** (antes 8 caracteres). `CODE_ALPHABET='0123456789'`, `CODE_LENGTH=4` en `packages/protocol/src/index.ts`; `generateCode` usa `randomInt` (`node.ts`). Vectores regenerados (`npm run vectors`, código `04-27`). Android igual: `Wire.kt`, `JoinViewModel.kt` (solo dígitos), `JoinScreen.kt` (teclado numérico), se borró `CodeVisualTransformation`.
+- **Chat en escritorio**: botón «Chat» con contador de no leídos junto a «Participantes» (`App.tsx`: `PanelButton`, `ChatPanel`, `MsgBody`). Destino Todos/Docentes, Enter envía, respeta `settings.chat`. Un enlace http(s) solo se envía como cuerpo `link`.
+- **Enviar/recibir archivos en escritorio** (`apps/desktop/src/main/app-session.ts`): `shareFile` (diálogo del sistema → oferta → trozos de 48 KB con SHA-256), `saveFile` (descarga a `.part` en `Descargas/MirrorStudio`, renombra si el hash cuadra), `showFile` (abre la carpeta). Límite 50 MB, bloquea extensiones peligrosas y archivos vacíos. Respeta `settings.share`.
+- IPC nuevos: `share-file`, `save-file`, `show-file` (`main/index.ts` + `preload`).
+- Docs actualizados a 4 dígitos: README, docs/FIREWALL.md, docs/GUIA-PRUEBAS-LAN.md, docs/manual/textos.md.
+
+### Verificado
+- `npm test`: protocolo 52 ✅; escritorio 214 ✅ (1 skip). Nuevos tests «chat y archivos» en `app-session.test.ts` (mensaje, archivo de 100 KB idéntico, rechazo `.exe`/vacío).
+- `npm run typecheck` limpio.
+- Android: `:core:protocol:test`, `:core:network:test` ✅, `:app:compileDebugKotlin` ✅.
+
+### NO verificado (hazlo tú)
+1. **Abrir la app de verdad** (`npm run dev` en `apps/desktop`) y probar el panel de chat y adjuntar archivo con 2 PCs: anfitrión → cliente, cliente → anfitrión, cliente → cliente.
+2. Teléfono Android real uniéndose con el código de 4 dígitos (y que el chat/archivos del móvil se vean en la PC).
+3. Archivo grande (~50 MB) para ver que la barra no se congela y que el backlog (`FILE_BACKLOG`) no corta el vídeo.
+
+### Pendiente / ideas
+- Unir la rama a `main` (o abrir el PR) cuando lo pruebes.
+- **Seguridad**: con 4 dígitos (10 000 códigos), un atacante activo en la LAN (man-in-the-middle) puede adivinar el código en minutos. Si importa, subir a 6 dígitos = cambiar `CODE_LENGTH` en `index.ts` y `Wire.kt`, regenerar vectores, ajustar placeholders/tests.
+- Escritorio aún sin UI para: encuestas (se ve «encuesta» como marcador en el chat), moderación de mensajes (borrar), manos levantadas, tinta/láser.
+- Manual `.docx` y la línea 349 de este archivo aún dicen «8 caracteres».
+
+### Notas para editar
+- Los archivos están con LF en el árbol de trabajo pero `core.autocrlf=true`; no hay Python en esta PC (usar node para scripts). `sed` en bash se come las `\` de los regex.
+- `AppSession` no depende de Electron: los tests de extremo a extremo están en `apps/desktop/src/main/app-session.test.ts`.
 
 ## 00. Sesión del 27-nov: pantalla negra en algunas PCs + vídeo lento (código hecho, falta probar entre 2 PCs reales)
 
@@ -346,7 +379,7 @@ Leyenda: ✅ hecho y probado · 🟡 hecho, falta validar en Windows real · ⬜
 - ⬜ Repetir en **Windows 10/11** y probar **dos PCs reales** por Ethernet (descubrimiento, firewall, desconexión).
 
 ### Fase 2 — Sesiones y emparejamiento autenticado
-- ✅ Sesión con nombre, código de 8 caracteres, lista y roles; el anfitrión valida todo; al irse el creador termina la reunión.
+- ✅ Sesión con nombre, código (antes 8 caracteres, ahora 4 dígitos), lista y roles; el anfitrión valida todo; al irse el creador termina la reunión.
 - ✅ Handshake: X25519 + código estirado con PBKDF2 (200 000 iteraciones) + confirmación HMAC; canal AES-256-GCM con contador. Probado: el código no aparece en la red, no se reutiliza una captura, un impostor es rechazado, bloqueo de 1 min tras 5 fallos.
 - ⚠ Límite conocido: sin librería PAKE (no se pudo instalar `spake2`), un atacante **activo** que se ponga en medio puede probar códigos sin conexión; cada intento cuesta una derivación PBKDF2 y el código tiene 40 bits. Un observador **pasivo** no puede. Reemplazar por SPAKE2 u OPAQUE si el laboratorio tiene alumnos que hagan ARP spoofing.
 - ✅ Código de Android y QR retirado del producto; `apps/android` y las dos APK se **borraron** del disco (confirmado por el usuario; no había git).
